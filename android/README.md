@@ -21,6 +21,13 @@ On NixOS, `shell.nix` in this directory provides the whole toolchain:
 3. Select pages (long-press) → **Upload** and/or **Delete on tablet**.
    Tablet deletes only work while the session is live (status "connected")
    and refuse to run if new pages appeared since the sync.
+4. **Share** (selection bar, or in the page viewer) hands pages to any app via
+   the Android share sheet, no server needed:
+   - **As PDF** — all selected pages in one vector PDF (oldest first), named
+     `HiNote <date>.pdf`. Note apps import it as a new note; e.g. in
+     [Saber](https://github.com/saber-notes/saber) each page becomes a page you
+     can write on.
+   - **As images** — one PNG per page, for messengers and galleries.
 
 Upload format: one multipart POST per page carrying both artifacts, which
 share a stem so the receiver can pair them — `page` = `page-<ts>-<n>.png`

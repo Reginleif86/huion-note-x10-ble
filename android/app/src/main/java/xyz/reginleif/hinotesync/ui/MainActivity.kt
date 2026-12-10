@@ -31,6 +31,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import xyz.reginleif.hinotesync.settings.AppSettings
+import xyz.reginleif.hinotesync.share.PageShare
+import xyz.reginleif.hinotesync.share.ShareFormat
 import xyz.reginleif.hinotesync.store.PageStore
 import xyz.reginleif.hinotesync.store.StoredPage
 import xyz.reginleif.hinotesync.sync.SyncRepository
@@ -101,7 +103,7 @@ private fun App() {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun GalleryScreen(
     store: PageStore,
@@ -147,12 +149,15 @@ private fun GalleryScreen(
         }
         if (selected.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Row {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     val stems = selected.toList(); selected = setOf()
                     scope.launch { uploadPages(context, store, stems, settings) }
                 }) { Text("Upload (${selected.size})") }
-                Spacer(Modifier.width(8.dp))
+                ShareButton("Share (${selected.size})") { format ->
+                    val stems = selected.toList(); selected = setOf()
+                    scope.launch { PageShare.share(context, store, stems, format) }
+                }
                 OutlinedButton(
                     enabled = SyncRepository.canDeleteOnTablet(),
                     onClick = {
@@ -164,7 +169,6 @@ private fun GalleryScreen(
                         else SyncRepository.notify("selected pages are incomplete — not deleting on tablet")
                     },
                 ) { Text("Delete (tablet + local)") }
-                Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = {
                     selected.forEach { store.deleteLocal(it) }; selected = setOf()
                     SyncRepository.bumpPages()
@@ -218,6 +222,7 @@ private fun PageThumb(page: StoredPage, selected: Boolean, onClick: () -> Unit, 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ViewerScreen(store: PageStore, stem: String, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -238,20 +243,41 @@ private fun ViewerScreen(store: PageStore, stem: String, onBack: () -> Unit) {
             Image(it.asImageBitmap(), contentDescription = null,
                 modifier = Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Fit)
         }
-        Row(Modifier.padding(top = 8.dp)) {
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { scope.launch { uploadPages(context, store, listOf(stem), settings) } }) {
                 Text("Upload")
             }
-            Spacer(Modifier.width(8.dp))
+            ShareButton("Share") { format ->
+                scope.launch { PageShare.share(context, store, listOf(stem), format) }
+            }
             OutlinedButton(
                 // spec: incomplete pages are excluded from tablet-delete
                 enabled = syncState is SyncState.Connected && page.complete,
                 onClick = { SyncService.deleteOnTablet(context, listOf(page.stem), alsoLocal = true); onBack() },
             ) { Text("Delete (tablet + local)") }
-            Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { store.deleteLocal(stem); SyncRepository.bumpPages(); onBack() }) {
                 Text("Delete local")
             }
+        }
+    }
+}
+
+/** Share button that asks for the format: one PDF (note apps such as Saber import it as a
+ *  new note) or one PNG per page (messengers, galleries). */
+@Composable
+private fun ShareButton(label: String, onShare: (ShareFormat) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text(label) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("As PDF (one file — Saber, Drive…)") },
+                onClick = { open = false; onShare(ShareFormat.PDF) },
+            )
+            DropdownMenuItem(
+                text = { Text("As images (PNG)") },
+                onClick = { open = false; onShare(ShareFormat.PNG) },
+            )
         }
     }
 }
